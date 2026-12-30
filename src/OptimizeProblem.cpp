@@ -18,8 +18,52 @@
  HPCG routine
  */
 
+#include <algorithm>
 #include <cstddef>
 #include "OptimizeProblem.hpp"
+
+#if defined(HPCG_NO_MPI) && !defined(HPCG_NO_OPENMP)
+#include <omp.h>
+
+namespace {
+void PrepareSymgsWavefront(const SparseMatrix & A, SymgsWavefront & wavefront) {
+  const double start = omp_get_wtime();
+  const local_int_t rows = A.localNumberOfRows;
+  std::vector<local_int_t> rowWave(rows, 0);
+  local_int_t lastWave = 0;
+  for (local_int_t row = 0; row < rows; ++row) {
+    const local_int_t * columns = A.mtxIndL[row];
+    const int count = A.nonzerosInRow[row];
+    // Use both read-after-write and write-after-read edges, including
+    // structures where only one of the two off-diagonal entries is present.
+    for (int entry = 0; entry < count; ++entry) {
+      const local_int_t column = columns[entry];
+      if (column < row)
+        rowWave[row] = std::max(rowWave[row], rowWave[column] + 1);
+    }
+    const local_int_t nextWave = rowWave[row] + 1;
+    for (int entry = 0; entry < count; ++entry) {
+      const local_int_t column = columns[entry];
+      if (column > row && column < rows)
+        rowWave[column] = std::max(rowWave[column], nextWave);
+    }
+    lastWave = std::max(lastWave, rowWave[row]);
+  }
+
+  wavefront.offsets.resize(static_cast<std::size_t>(lastWave) + 2, 0);
+  for (local_int_t row = 0; row < rows; ++row)
+    ++wavefront.offsets[rowWave[row] + 1];
+  for (std::size_t wave = 1; wave < wavefront.offsets.size(); ++wave)
+    wavefront.offsets[wave] += wavefront.offsets[wave - 1];
+
+  std::vector<local_int_t> next(wavefront.offsets.begin(), wavefront.offsets.end() - 1);
+  wavefront.rows.resize(rows);
+  for (local_int_t row = 0; row < rows; ++row)
+    wavefront.rows[next[rowWave[row]]++] = row;
+  wavefront.preparationSeconds = omp_get_wtime() - start;
+}
+}
+#endif
 /*!
   Optimizes the data structures used for CG iteration to increase the
   performance of the benchmark version of the preconditioned CG algorithm.
@@ -115,6 +159,12 @@ int OptimizeProblem(SparseMatrix & A, CGData & data, Vector & b, Vector & x, Vec
       csr.values[start + entry] = A.matrixValues[row][entry];
     }
   }
+#if defined(HPCG_NO_MPI) && !defined(HPCG_NO_OPENMP)
+  SymgsWavefront wavefront;
+  if (A.mgData && A.Ac && rows > 0)
+    PrepareSymgsWavefront(A, wavefront);
+  A.symgsWavefront.swap(wavefront);
+#endif
   A.spmvCsr.swap(csr);
   return 0;
 }
@@ -123,5 +173,6 @@ int OptimizeProblem(SparseMatrix & A, CGData & data, Vector & b, Vector & x, Vec
 double OptimizeProblemMemoryUse(const SparseMatrix & A) {
   const SpmvCsr & csr = A.spmvCsr;
   return (csr.rowOffsets.capacity() + csr.columnIndices.capacity()) * sizeof(local_int_t)
-       + csr.values.capacity() * sizeof(double);
+       + csr.values.capacity() * sizeof(double)
+       + (A.symgsWavefront.offsets.capacity() + A.symgsWavefront.rows.capacity()) * sizeof(local_int_t);
 }

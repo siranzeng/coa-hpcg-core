@@ -21,6 +21,23 @@
 #include "ComputeSYMGS.hpp"
 #include "ComputeSYMGS_ref.hpp"
 
+#if defined(HPCG_NO_MPI) && !defined(HPCG_NO_OPENMP)
+namespace {
+inline void SmoothRow(const SparseMatrix & A, const double * rhs,
+                      double * x, local_int_t row) {
+  const double * values = A.matrixValues[row];
+  const local_int_t * columns = A.mtxIndL[row];
+  const int count = A.nonzerosInRow[row];
+  const double diagonal = *A.matrixDiagonal[row];
+  double sum = rhs[row];
+  for (int entry = 0; entry < count; ++entry)
+    sum -= values[entry] * x[columns[entry]];
+  sum += x[row] * diagonal;
+  x[row] = sum / diagonal;
+}
+}
+#endif
+
 /*!
   Routine to compute one step of symmetric Gauss-Seidel:
 
@@ -49,7 +66,31 @@
 */
 int ComputeSYMGS( const SparseMatrix & A, const Vector & r, Vector & x) {
 
-  // This line and the next two lines should be removed and your version of ComputeSYMGS should be used.
-  return ComputeSYMGS_ref(A, r, x);
+#if defined(HPCG_NO_MPI) && !defined(HPCG_NO_OPENMP)
+  const SymgsWavefront & schedule = A.symgsWavefront;
+  if (!schedule.offsets.empty()) {
+    assert(r.localLength >= A.localNumberOfRows);
+    assert(x.localLength == A.localNumberOfColumns);
+    const local_int_t waves = static_cast<local_int_t>(schedule.offsets.size() - 1);
+    const double * const rhs = r.values;
+    double * const xv = x.values;
 
+    #pragma omp parallel
+    {
+      for (int sweep = 0; sweep < 2; ++sweep) {
+        for (local_int_t step = 0; step < waves; ++step) {
+          const local_int_t wave = sweep == 0 ? step : waves - 1 - step;
+          const local_int_t first = schedule.offsets[wave];
+          const local_int_t end = schedule.offsets[wave + 1];
+          // The implicit barrier completes each dependency wave.
+          #pragma omp for schedule(static)
+          for (local_int_t slot = first; slot < end; ++slot)
+            SmoothRow(A, rhs, xv, schedule.rows[slot]);
+        }
+      }
+    }
+    return 0;
+  }
+#endif
+  return ComputeSYMGS_ref(A, r, x);
 }

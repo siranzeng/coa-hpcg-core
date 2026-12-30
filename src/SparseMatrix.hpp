@@ -48,6 +48,22 @@ struct SpmvCsr {
   }
 };
 
+struct SymgsWavefront {
+  std::vector<local_int_t> offsets;
+  std::vector<local_int_t> rows;
+  double preparationSeconds;
+
+  SymgsWavefront() : preparationSeconds(0.0) {}
+
+  void swap(SymgsWavefront & other) {
+    offsets.swap(other.offsets);
+    rows.swap(other.rows);
+    const double saved = preparationSeconds;
+    preparationSeconds = other.preparationSeconds;
+    other.preparationSeconds = saved;
+  }
+};
+
 struct SparseMatrix_STRUCT {
   char  * title; //!< name of the sparse matrix
   Geometry * geom; //!< geometry associated with this matrix
@@ -75,6 +91,7 @@ struct SparseMatrix_STRUCT {
   mutable MGData * mgData; // Pointer to the coarse level data for this fine matrix
   void * optimizationData;  // pointer that can be used to store implementation-specific data
   SpmvCsr spmvCsr; // Packed data for the optimized SpMV entry point
+  SymgsWavefront symgsWavefront; // Finest-grid smoothing schedule
 
 #ifndef HPCG_NO_MPI
   local_int_t numberOfExternalValues; //!< number of entries that are external to this process
@@ -172,6 +189,8 @@ inline void ReplaceMatrixDiagonal(SparseMatrix & A, Vector & diagonal) {
 inline void DeleteMatrix(SparseMatrix & A) {
   SpmvCsr emptyCsr;
   A.spmvCsr.swap(emptyCsr);
+  SymgsWavefront emptyWavefront;
+  A.symgsWavefront.swap(emptyWavefront);
 
 #ifndef HPCG_CONTIGUOUS_ARRAYS
   for (local_int_t i = 0; i< A.localNumberOfRows; ++i) {

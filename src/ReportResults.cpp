@@ -355,6 +355,12 @@ void ReportResults(const SparseMatrix & A, int numberOfMgLevels, int numberOfCgS
     doc.get("GFLOP/s Summary")->add("Total with convergence and optimization phase overhead",totalGflops);
 
     doc.add("User Optimization Overheads","");
+    if (!A.symgsWavefront.offsets.empty()) {
+      doc.get("User Optimization Overheads")->add("SYMGS finest wavefront preparation time (sec)", A.symgsWavefront.preparationSeconds);
+      doc.get("User Optimization Overheads")->add("SYMGS finest wavefront groups", static_cast<int>(A.symgsWavefront.offsets.size() - 1));
+      doc.get("User Optimization Overheads")->add("SYMGS finest wavefront storage (bytes)",
+          static_cast<double>((A.symgsWavefront.offsets.capacity() + A.symgsWavefront.rows.capacity()) * sizeof(local_int_t)));
+    }
     doc.get("User Optimization Overheads")->add("Optimization phase time (sec)", (times[7]));
     doc.get("User Optimization Overheads")->add("Optimization phase time vs reference SpMV+MG time", times[7]/times[8]);
 
