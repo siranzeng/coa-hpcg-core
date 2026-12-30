@@ -14,3 +14,12 @@
 HPCG 自带的参考测试已涵盖数值正确性。复现汇总以中位数和最小值至最大值报告波动。SpMV 的单次平均时延用累计 SpMV 计时除以本轮顶层调用次数。HPCG 课程短跑按上游格式报告数值校验和 GFLOP/s，官方发布需要更长的计时与规定问题规模。
 
 所有运行产物位于所指定的输出目录。临时源码、对象文件和可执行文件位于核心仓库同级的 build 目录。技术证据和报告在配套资料仓库。
+
+## 复现紧凑 CSR 对照
+
+对照需要原基线的 settings.txt。它记录了网格、固定线程、vCPU 掩码和 ACTIVE 策略，可用前面的基线命令生成。准备和上一阶段一致的供电策略，从核心仓库根目录执行。
+
+    python3 course/compare_csr.py ../baseline-rerun/settings.txt ../csr-rerun/raw --csr-revision ed3fd01206a35e68e4eb722d9c62a6f5659acaa9
+    python3 course/summarize_csr.py ../csr-rerun/raw ../csr-rerun/analysis
+
+可加 --reference-binary 指定与 settings.txt 的摘要完全一致的既有基线可执行文件。未指定时，脚本用同一上游配方从固定提交重新构建。正式计时前先运行精准逐行 CSR 对照，再运行两版 HPCG 的数值验证。计时采用一次预热和六对交错重复。上游报告记录优化入口转换时间及保留的缓冲区大小。

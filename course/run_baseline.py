@@ -33,16 +33,16 @@ def run_logged(command, log, cwd, env):
         raise SystemExit(f"Command failed ({result.returncode}): {log}")
 
 
-def build_reference(output, env):
+def build_hpcg(output, env, revision):
     build_root = REPO.parent / "build"
     build_root.mkdir(exist_ok=True)
-    workspace = Path(tempfile.mkdtemp(prefix="hpcg-reference-", dir=build_root))
+    workspace = Path(tempfile.mkdtemp(prefix="hpcg-build-", dir=build_root))
     source = workspace / "source"
     build = workspace / "build"
     source.mkdir()
     build.mkdir()
     archive = subprocess.check_output(
-        ["git", "-C", str(REPO), "archive", "--format=tar", UPSTREAM_COMMIT],
+        ["git", "-C", str(REPO), "archive", "--format=tar", revision],
         env=env,
     )
     subprocess.run(["tar", "-xf", "-", "-C", str(source)], input=archive,
@@ -85,7 +85,7 @@ def main():
     )
     cpus = ",".join(map(str, args.cpus))
     print("Building the pinned HPCG reference", flush=True)
-    binary = build_reference(output, env)
+    binary = build_hpcg(output, env, UPSTREAM_COMMIT)
     executable_sha256 = hashlib.sha256(binary.read_bytes()).hexdigest()
     compiler = subprocess.check_output(["/usr/bin/g++", "--version"],
                                        text=True, env=env).splitlines()[0]
