@@ -23,3 +23,14 @@ HPCG 自带的参考测试已涵盖数值正确性。复现汇总以中位数和
     python3 course/summarize_csr.py ../csr-rerun/raw ../csr-rerun/analysis
 
 可加 --reference-binary 指定与 settings.txt 的摘要完全一致的既有基线可执行文件。未指定时，脚本用同一上游配方从固定提交重新构建。正式计时前先运行精准逐行 CSR 对照，再运行两版 HPCG 的数值验证。计时采用一次预热和六对交错重复。上游报告记录优化入口转换时间及保留的缓冲区大小。
+
+## 验证最细层 SYMGS 波前并行
+
+波前版本的源码提交为 1bacbe75f325e878ce11db91d7660014d943942d。依赖分组由实际本地非零结构生成，粗网格仍走上游 ComputeMG_ref。测试程序在生成的 64³ 矩阵上检查波次覆盖、非零边依赖顺序及六组逐元素结果，并用与基准分离的测试编译选项验证有限性。
+
+从核心仓库根目录执行下面的命令，原 CSR 可执行文件与相邻对象文件来自上一阶段构建，materials 指向资料仓库。
+
+    python3 course/compare_symgs_wavefront.py /path/to/csr-build/bin/xhpcg ../materials/experiments/compact-csr/raw ../materials/experiments/symgs-wavefront/wavefront_observer.cpp ../symgs-wavefront-rerun/raw --wavefront-revision 1bacbe75f325e878ce11db91d7660014d943942d
+    python3 ../materials/experiments/symgs-wavefront/summarize_wavefront.py ../symgs-wavefront-rerun/raw ../symgs-wavefront-rerun/analysis
+
+脚本先完成逐元素和两版完整数值验证，再分开执行原生 MG/CG 与链接包装的 SYMGS 对照。同一系列各预热一次，再交错测六对。运行前在宿主固定平衡方案和供电，正式结果使用同一供电条件的对照。
