@@ -2,6 +2,14 @@
 
 上游版本为 HPCG 3.1，基线源代码由 Git 提交固定为 114602d458d1034faa52b71e4c15aba9b3a17698。本目录提供基线操作，构建取自该提交的 Git archive。
 
+## 一键复现
+
+在 Ubuntu 或相容的 Linux/WSL 环境，从核心仓库根目录运行以下命令。先按本机实际可用的 CPU ID 设置绑核，或省略 --cpus 自动选择前四个允许的 CPU。整个实验保持同一供电与电源策略。
+
+    python3 course/reproduce.py ../hpcg-csr-rerun --cpus 0,2,4,6
+
+入口使用固定 64³ 网格与 ACTIVE 策略，依次构建、执行五次基线、校验两版、执行六对 CSR 对照并生成汇总。基线 CSV 位于 baseline/runs.csv，配对和中位数位于 csr/analysis，原始 CSR 运行记录位于 csr/raw。请选择新的输出目录。
+
 ## 复现 CPU/OpenMP 基线
 
 依赖 Linux 上的 Python 3.10+、Git、GNU Make、GNU tar、/usr/bin/g++、libgomp 和 taskset。使用上游 GCC_OMP 配方，项目路径避免空格以兼容上游 configure。从核心仓库根目录执行以下命令，输出目录需为新路径。
